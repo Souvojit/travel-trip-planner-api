@@ -44,6 +44,7 @@ const uploadImage = async (filePath, folder = 'travel-planner') => {
     if (err instanceof AppError) {
       throw err;
     }
+    console.error('Cloudinary upload error:', err?.error?.message || err?.message || err);
     throw new AppError('Failed to upload image to Cloudinary. Please try again later.', 502);
   } finally {
     await safeUnlink(filePath);
@@ -74,6 +75,7 @@ const uploadMultipleImages = async (files, folder = 'travel-planner/destinations
     if (err instanceof AppError) {
       throw err;
     }
+    console.error('Cloudinary multi-upload error:', err?.error?.message || err?.message || err);
     throw new AppError(
       'Failed to upload destination images to Cloudinary. Please try again later.',
       502

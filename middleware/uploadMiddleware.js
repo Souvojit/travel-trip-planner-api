@@ -48,28 +48,64 @@ const upload = multer({
   },
 });
 
-const uploadProfileImageMiddleware = (req, res, next) => {
-  const handler = upload.fields([
-    { name: 'image', maxCount: 1 },
-    { name: 'profileImage', maxCount: 1 },
-  ]);
+const MAX_DESTINATION_IMAGES = 5;
 
-  handler(req, res, (err) => {
-    if (err) {
-      return next(err);
+const cleanupTempFiles = (files) => {
+  for (const file of files) {
+    if (file && file.path) {
+      fs.unlink(file.path, () => {});
     }
-    const uploadedFile =
-      (req.files && req.files.image && req.files.image[0]) ||
-      (req.files && req.files.profileImage && req.files.profileImage[0]) ||
-      null;
-    if (uploadedFile) {
-      req.file = uploadedFile;
-    }
-    next();
-  });
+  }
 };
 
-const uploadDestinationImagesMiddleware = upload.array('images', 5);
+const createMultiFieldUpload = (fieldNames, maxCount, assignToReq) => {
+  const fields = fieldNames.map((name) => ({ name, maxCount }));
+  const handler = upload.fields(fields);
+
+  return (req, res, next) => {
+    handler(req, res, (err) => {
+      if (err) {
+        return next(err);
+      }
+
+      const collected = [];
+      for (const name of fieldNames) {
+        if (req.files && Array.isArray(req.files[name])) {
+          collected.push(...req.files[name]);
+        }
+      }
+
+      if (collected.length > maxCount) {
+        cleanupTempFiles(collected);
+        return next(
+          new AppError(
+            `Too many files uploaded. Maximum allowed is ${maxCount} image(s) at once.`,
+            400
+          )
+        );
+      }
+
+      assignToReq(req, collected);
+      next();
+    });
+  };
+};
+
+const uploadProfileImageMiddleware = createMultiFieldUpload(
+  ['image', 'profileImage'],
+  1,
+  (req, files) => {
+    req.file = files[0] || null;
+  }
+);
+
+const uploadDestinationImagesMiddleware = createMultiFieldUpload(
+  ['images', 'image'],
+  MAX_DESTINATION_IMAGES,
+  (req, files) => {
+    req.files = files;
+  }
+);
 
 module.exports = {
   upload,
